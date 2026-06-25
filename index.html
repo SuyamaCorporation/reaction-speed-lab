@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>反応速度 ラボ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background:#0a0a12; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; }
+  .glass { background:rgba(255,255,255,0.05); backdrop-filter:blur(12px); border:1px solid rgba(255,255,255,0.1); }
+  #clickZone { transition: background 0.08s ease; cursor: pointer; user-select: none; -webkit-user-select: none; }
+  @keyframes resultPop { 0%{transform:scale(0.7);opacity:0} 60%{transform:scale(1.1)} 100%{transform:scale(1);opacity:1} }
+  .result-pop { animation:resultPop 0.4s cubic-bezier(0.4,0,0.2,1) forwards; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+  .pulse { animation:pulse 1s infinite; }
+  .bar { transition: width 0.5s ease; }
+  ::-webkit-scrollbar{width:4px} ::-webkit-scrollbar-thumb{background:#333;border-radius:2px}
+</style>
+</head>
+<body class="min-h-screen text-white">
+<div class="max-w-lg mx-auto px-4 py-8">
+  <!-- Header -->
+  <div class="text-center mb-6">
+    <h1 class="text-3xl font-bold mb-1">⚡ 反応速度ラボ</h1>
+    <p class="text-gray-500 text-sm">視覚刺激に素早く反応せよ</p>
+  </div>
+
+  <!-- Stats Summary -->
+  <div class="grid grid-cols-3 gap-3 mb-6">
+    <div class="glass rounded-2xl p-4 text-center">
+      <div class="text-xs text-gray-500 mb-1">ベスト</div>
+      <div id="statBest" class="text-xl font-bold text-yellow-400">--</div>
+      <div class="text-xs text-gray-600">ms</div>
+    </div>
+    <div class="glass rounded-2xl p-4 text-center">
+      <div class="text-xs text-gray-500 mb-1">5回平均</div>
+      <div id="statAvg" class="text-xl font-bold text-blue-400">--</div>
+      <div class="text-xs text-gray-600">ms</div>
+    </div>
+    <div class="glass rounded-2xl p-4 text-center">
+      <div class="text-xs text-gray-500 mb-1">試行回数</div>
+      <div id="statCount" class="text-xl font-bold text-gray-300">0</div>
+      <div class="text-xs text-gray-600">回</div>
+    </div>
+  </div>
+
+  <!-- Mode Selector -->
+  <div class="flex gap-2 mb-4">
+    <button onclick="setMode('color')" id="modeColor" class="flex-1 glass border border-indigo-500/50 rounded-xl py-2 text-sm font-medium text-indigo-300 ring-2 ring-indigo-500/30">色変化</button>
+    <button onclick="setMode('shape')" id="modeShape" class="flex-1 glass rounded-xl py-2 text-sm font-medium text-gray-400 hover:text-white transition-colors">図形出現</button>
+    <button onclick="setMode('double')" id="modeDouble" class="flex-1 glass rounded-xl py-2 text-sm font-medium text-gray-400 hover:text-white transition-colors">ダブル</button>
+  </div>
+
+  <!-- Click Zone -->
+  <div id="clickZone" role="button" aria-label="クリックゾーン" tabindex="0"
+    class="glass rounded-3xl mb-4 flex flex-col items-center justify-center"
+    style="height:220px"
+    onclick="handleClick()" onkeydown="if(event.key===' '||event.key==='Enter')handleClick()">
+    <div id="zoneContent" class="text-center pointer-events-none">
+      <div class="text-5xl mb-3">⚡</div>
+      <div class="text-lg font-bold">タップして開始</div>
+      <div class="text-sm text-gray-500 mt-1">色が変わったらすぐクリック！</div>
+    </div>
+  </div>
+
+  <!-- Last Result -->
+  <div id="lastResult" class="glass rounded-2xl p-4 mb-4 text-center hidden">
+    <div id="resultValue" class="text-4xl font-black mb-1"></div>
+    <div id="resultLabel" class="text-sm text-gray-400"></div>
+    <div id="resultRating" class="text-xs mt-1"></div>
+  </div>
+
+  <!-- History Chart (Bar) -->
+  <div class="glass rounded-2xl p-4 mb-4">
+    <div class="flex justify-between items-center mb-3">
+      <span class="text-sm font-semibold text-gray-300">直近の記録</span>
+      <button onclick="clearData()" class="text-xs text-gray-500 hover:text-gray-300">リセット</button>
+    </div>
+    <div id="historyBars" class="space-y-2"></div>
+    <div id="historyEmpty" class="text-xs text-gray-600 text-center py-4">まだ記録がありません</div>
+  </div>
+
+  <!-- Comparison Chart -->
+  <div class="glass rounded-2xl p-4">
+    <div class="text-sm font-semibold text-gray-300 mb-3">年代別平均比較</div>
+    <div class="space-y-2 text-sm">
+      <div class="flex items-center gap-3">
+        <span class="w-20 text-gray-500 text-xs">10代</span>
+        <div class="flex-1 bg-white/10 rounded-full h-4 relative">
+          <div class="h-4 rounded-full bg-gradient-to-r from-green-400 to-emerald-500" style="width:72%"></div>
+          <span class="absolute inset-0 flex items-center justify-center text-xs font-bold">200ms</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="w-20 text-gray-500 text-xs">20代</span>
+        <div class="flex-1 bg-white/10 rounded-full h-4 relative">
+          <div class="h-4 rounded-full bg-gradient-to-r from-blue-400 to-indigo-500" style="width:75%"></div>
+          <span class="absolute inset-0 flex items-center justify-center text-xs font-bold">210ms</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="w-20 text-gray-500 text-xs">30代</span>
+        <div class="flex-1 bg-white/10 rounded-full h-4 relative">
+          <div class="h-4 rounded-full bg-gradient-to-r from-yellow-400 to-orange-400" style="width:80%"></div>
+          <span class="absolute inset-0 flex items-center justify-center text-xs font-bold">230ms</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="w-20 text-gray-500 text-xs">40代</span>
+        <div class="flex-1 bg-white/10 rounded-full h-4 relative">
+          <div class="h-4 rounded-full bg-gradient-to-r from-orange-400 to-red-400" style="width:86%"></div>
+          <span class="absolute inset-0 flex items-center justify-center text-xs font-bold">255ms</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="w-20 text-gray-500 text-xs">50代+</span>
+        <div class="flex-1 bg-white/10 rounded-full h-4 relative">
+          <div class="h-4 rounded-full bg-gradient-to-r from-red-400 to-pink-500" style="width:95%"></div>
+          <span class="absolute inset-0 flex items-center justify-center text-xs font-bold">290ms</span>
+        </div>
+      </div>
+      <div id="yourBar" class="flex items-center gap-3 hidden">
+        <span class="w-20 text-gray-400 text-xs font-bold">あなた</span>
+        <div class="flex-1 bg-white/10 rounded-full h-4 relative">
+          <div id="yourBarFill" class="h-4 rounded-full bg-gradient-to-r from-purple-400 to-pink-400 bar"></div>
+          <span id="yourBarText" class="absolute inset-0 flex items-center justify-center text-xs font-bold text-white"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'reaction-lab-v1';
+let mode = 'color';
+let state = 'idle'; // idle, waiting, ready, tooEarly
+let startTime = null;
+let waitTimer = null;
+let history = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+let allTimeHistory = [...history];
+
+const COLORS = ['#4ECDC4','#FF6B9D','#FFD700','#A78BFA','#34D399','#FB923C'];
+const SHAPES = ['circle','square','triangle','star'];
+
+function setMode(m) {
+  mode = m;
+  ['color','shape','double'].forEach(id => {
+    const btn = document.getElementById('mode'+id.charAt(0).toUpperCase()+id.slice(1));
+    if (id === m) {
+      btn.className = 'flex-1 glass border border-indigo-500/50 rounded-xl py-2 text-sm font-medium text-indigo-300 ring-2 ring-indigo-500/30';
+    } else {
+      btn.className = 'flex-1 glass rounded-xl py-2 text-sm font-medium text-gray-400 hover:text-white transition-colors';
+    }
+  });
+  resetZone();
+}
+
+function resetZone() {
+  state = 'idle';
+  if (waitTimer) clearTimeout(waitTimer);
+  const zone = document.getElementById('clickZone');
+  zone.style.background = '';
+  zone.style.borderColor = '';
+  document.getElementById('zoneContent').innerHTML = `
+    <div class="text-5xl mb-3">⚡</div>
+    <div class="text-lg font-bold">タップして開始</div>
+    <div class="text-sm text-gray-500 mt-1">色が変わったらすぐクリック！</div>
+  `;
+}
+
+function handleClick() {
+  if (state === 'idle') {
+    startWaiting();
+  } else if (state === 'waiting') {
+    tooEarly();
+  } else if (state === 'ready') {
+    measure();
+  } else if (state === 'tooEarly' || state === 'done') {
+    resetZone();
+  }
+}
+
+function startWaiting() {
+  state = 'waiting';
+  const zone = document.getElementById('clickZone');
+  zone.style.background = 'rgba(55,65,81,0.5)';
+  document.getElementById('zoneContent').innerHTML = `
+    <div class="pulse text-5xl mb-3">⏳</div>
+    <div class="text-lg font-bold text-gray-400">待ってください...</div>
+  `;
+  const delay = 1500 + Math.random() * 3500;
+  waitTimer = setTimeout(showTarget, delay);
+}
+
+function showTarget() {
+  if (state !== 'waiting') return;
+  state = 'ready';
+  startTime = performance.now();
+
+  const zone = document.getElementById('clickZone');
+  if (mode === 'color') {
+    const color = COLORS[Math.floor(Math.random()*COLORS.length)];
+    zone.style.background = color + '55';
+    zone.style.borderColor = color;
+    document.getElementById('zoneContent').innerHTML = `
+      <div style="width:80px;height:80px;border-radius:50%;background:${color};margin:0 auto 12px;box-shadow:0 0 30px ${color}88"></div>
+      <div class="text-xl font-bold">今すぐクリック！</div>
+    `;
+  } else if (mode === 'shape') {
+    const shapes = ['⭐','🟡','🔴','🟢','🔵','🟠'];
+    const s = shapes[Math.floor(Math.random()*shapes.length)];
+    zone.style.background = 'rgba(167,139,250,0.2)';
+    zone.style.borderColor = '#a78bfa';
+    document.getElementById('zoneContent').innerHTML = `
+      <div class="text-7xl mb-3">${s}</div>
+      <div class="text-xl font-bold">今すぐクリック！</div>
+    `;
+  } else { // double
+    const c1 = COLORS[Math.floor(Math.random()*COLORS.length)];
+    const c2 = COLORS[Math.floor(Math.random()*COLORS.length)];
+    zone.style.background = `linear-gradient(135deg, ${c1}44, ${c2}44)`;
+    document.getElementById('zoneContent').innerHTML = `
+      <div class="flex gap-4 mb-3">
+        <div style="width:50px;height:50px;border-radius:50%;background:${c1};box-shadow:0 0 20px ${c1}88"></div>
+        <div style="width:50px;height:50px;background:${c2};box-shadow:0 0 20px ${c2}88"></div>
+      </div>
+      <div class="text-xl font-bold">今すぐクリック！</div>
+    `;
+  }
+}
+
+function tooEarly() {
+  state = 'tooEarly';
+  clearTimeout(waitTimer);
+  const zone = document.getElementById('clickZone');
+  zone.style.background = 'rgba(239,68,68,0.2)';
+  zone.style.borderColor = '#ef4444';
+  document.getElementById('zoneContent').innerHTML = `
+    <div class="text-5xl mb-3">💀</div>
+    <div class="text-lg font-bold text-red-400">早すぎ！</div>
+    <div class="text-sm text-gray-400 mt-1">タップしてリトライ</div>
+  `;
+}
+
+function measure() {
+  const elapsed = Math.round(performance.now() - startTime);
+  state = 'done';
+  clearTimeout(waitTimer);
+
+  history.unshift(elapsed);
+  if (history.length > 50) history.pop();
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+
+  const zone = document.getElementById('clickZone');
+  zone.style.background = 'rgba(52,211,153,0.15)';
+  zone.style.borderColor = '#34d399';
+  document.getElementById('zoneContent').innerHTML = `
+    <div class="result-pop">
+      <div class="text-5xl font-black text-green-400 mb-2">${elapsed}</div>
+      <div class="text-base text-green-300">ミリ秒</div>
+      <div class="text-sm text-gray-400 mt-1">タップして続ける</div>
+    </div>
+  `;
+
+  updateStats(elapsed);
+  showLastResult(elapsed);
+  renderHistoryBars();
+  renderYourBar();
+}
+
+function getRating(ms) {
+  if (ms < 150) return { label:'⚡ 超人級！', color:'text-purple-400' };
+  if (ms < 200) return { label:'🏆 優秀！', color:'text-yellow-400' };
+  if (ms < 250) return { label:'✨ 良好', color:'text-green-400' };
+  if (ms < 300) return { label:'👍 普通', color:'text-blue-400' };
+  if (ms < 400) return { label:'💪 もう少し！', color:'text-orange-400' };
+  return { label:'😅 練習あるのみ', color:'text-red-400' };
+}
+
+function showLastResult(ms) {
+  const rating = getRating(ms);
+  const el = document.getElementById('lastResult');
+  el.classList.remove('hidden');
+  document.getElementById('resultValue').textContent = ms + ' ms';
+  document.getElementById('resultValue').className = `text-4xl font-black mb-1 ${rating.color}`;
+  document.getElementById('resultLabel').textContent = '反応時間';
+  document.getElementById('resultRating').innerHTML = `<span class="${rating.color}">${rating.label}</span>`;
+}
+
+function updateStats(ms) {
+  const best = Math.min(...history);
+  document.getElementById('statBest').textContent = best;
+  document.getElementById('statCount').textContent = history.length;
+  const recent5 = history.slice(0, 5);
+  const avg = Math.round(recent5.reduce((a,b)=>a+b,0) / recent5.length);
+  document.getElementById('statAvg').textContent = avg;
+}
+
+function renderHistoryBars() {
+  const bars = document.getElementById('historyBars');
+  const empty = document.getElementById('historyEmpty');
+  if (history.length === 0) { bars.innerHTML=''; empty.classList.remove('hidden'); return; }
+  empty.classList.add('hidden');
+  const recent = history.slice(0,10);
+  const maxVal = Math.max(...recent, 500);
+  bars.innerHTML = recent.map((ms, i) => {
+    const w = Math.round((ms/maxVal)*100);
+    const rating = getRating(ms);
+    let barColor = 'from-purple-500 to-pink-500';
+    if (ms < 200) barColor = 'from-green-400 to-emerald-500';
+    else if (ms < 250) barColor = 'from-blue-400 to-indigo-500';
+    else if (ms < 300) barColor = 'from-yellow-400 to-orange-400';
+    return `<div class="flex items-center gap-2 text-xs">
+      <span class="w-4 text-gray-600 text-right">${i+1}</span>
+      <div class="flex-1 bg-white/10 rounded-full h-5 relative">
+        <div class="h-5 rounded-full bg-gradient-to-r ${barColor} bar" style="width:${Math.max(w,5)}%"></div>
+        <span class="absolute inset-0 flex items-center px-2 text-xs font-bold">${ms}ms</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderYourBar() {
+  if (history.length < 3) return;
+  const recent5 = history.slice(0,5);
+  const avg = Math.round(recent5.reduce((a,b)=>a+b,0)/recent5.length);
+  const maxMs = 400;
+  const w = Math.min(100, Math.round((avg/maxMs)*100));
+  document.getElementById('yourBar').classList.remove('hidden');
+  document.getElementById('yourBarFill').style.width = w + '%';
+  document.getElementById('yourBarText').textContent = avg + 'ms';
+}
+
+function clearData() {
+  if (!confirm('記録をリセットしますか？')) return;
+  history = [];
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+  document.getElementById('statBest').textContent = '--';
+  document.getElementById('statAvg').textContent = '--';
+  document.getElementById('statCount').textContent = '0';
+  document.getElementById('lastResult').classList.add('hidden');
+  document.getElementById('yourBar').classList.add('hidden');
+  renderHistoryBars();
+  resetZone();
+}
+
+// Init
+if (history.length > 0) {
+  updateStats(history[0]);
+  renderHistoryBars();
+  renderYourBar();
+}
+</script>
+</body>
+</html>
